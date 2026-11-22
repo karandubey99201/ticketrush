@@ -23,6 +23,8 @@ public class Seat {
 
     private LocalDateTime lockedUntil;
 
+    private String lockedBy;
+
     @Version
     private Long version;
 
@@ -40,6 +42,9 @@ public class Seat {
 
     public LocalDateTime getLockedUntil() { return lockedUntil; }
     public void setLockedUntil(LocalDateTime lockedUntil) { this.lockedUntil = lockedUntil; }
+
+    public String getLockedBy() { return lockedBy; }
+    public void setLockedBy(String lockedBy) { this.lockedBy = lockedBy; }
 
     public Long getVersion() { return version; }
 }

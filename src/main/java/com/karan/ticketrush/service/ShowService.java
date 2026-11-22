@@ -38,6 +38,6 @@ public class ShowService {
     }
 
     public List<Seat> getSeats(Long showId) {
-        return seatRepository.findByShowId(showId);
+        return seatRepository.findByShowIdOrderById(showId);
     }
 }
