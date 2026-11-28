@@ -2,6 +2,7 @@ package com.karan.ticketrush.controller;
 
 import com.karan.ticketrush.model.Booking;
 import com.karan.ticketrush.service.BookingService;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,12 +18,12 @@ public class BookingController {
     }
 
     @PostMapping
-    public Booking bookSeat(@RequestParam Long seatId, @RequestParam String userId) {
-        return bookingService.bookSeat(seatId, userId);
+    public Booking bookSeat(@RequestParam Long seatId, Authentication authentication) {
+        return bookingService.bookSeat(seatId, authentication.getName());
     }
 
     @GetMapping
-    public List<Booking> getBookings(@RequestParam String userId) {
-        return bookingService.getBookingsByUser(userId);
+    public List<Booking> getMyBookings(Authentication authentication) {
+        return bookingService.getBookingsByUser(authentication.getName());
     }
 }

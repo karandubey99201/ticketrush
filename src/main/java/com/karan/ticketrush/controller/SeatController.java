@@ -2,6 +2,7 @@ package com.karan.ticketrush.controller;
 
 import com.karan.ticketrush.model.Seat;
 import com.karan.ticketrush.service.SeatService;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -15,7 +16,7 @@ public class SeatController {
     }
 
     @PostMapping("/{seatId}/lock")
-    public Seat lockSeat(@PathVariable Long seatId, @RequestParam String userId) {
-        return seatService.lockSeat(seatId, userId);
+    public Seat lockSeat(@PathVariable Long seatId, Authentication authentication) {
+        return seatService.lockSeat(seatId, authentication.getName());
     }
 }
