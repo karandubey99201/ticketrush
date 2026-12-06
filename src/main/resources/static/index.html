@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TicketRush</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f4f5f7;
+    color: #1f2937;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  .sub { margin: 0 0 20px; color: #6b7280; }
+  section {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  input {
+    padding: 9px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 15px;
+    margin: 0 6px 6px 0;
+  }
+  input[type="number"] { width: 90px; }
+  button {
+    padding: 9px 14px;
+    border: 0;
+    border-radius: 6px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  button.secondary { background: #6b7280; }
+  button:hover { opacity: 0.9; }
+  .legend { display: flex; gap: 14px; margin: 12px 0; font-size: 14px; flex-wrap: wrap; }
+  .legend span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: -1px;
+  }
+  .legend .free::before { background: #22c55e; }
+  .legend .locked::before { background: #facc15; }
+  .legend .mine::before { background: #fb923c; }
+  .legend .booked::before { background: #ef4444; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
+  .seat {
+    padding: 12px 6px;
+    border-radius: 8px;
+    color: #111827;
+    font-weight: 600;
+    text-align: center;
+  }
+  .seat small { display: block; font-weight: 400; font-size: 12px; margin-top: 2px; }
+  .seat.AVAILABLE { background: #22c55e; }
+  .seat.LOCKED { background: #facc15; cursor: not-allowed; }
+  .seat.MINE { background: #fb923c; }
+  .seat.BOOKED { background: #ef4444; color: #ffffff; cursor: not-allowed; }
+  .hint { color: #6b7280; font-size: 13px; margin: 12px 0 0; }
+  #message { min-height: 22px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+  #message.ok { background: #dcfce7; color: #166534; }
+  #message.err { background: #fee2e2; color: #991b1b; }
+  #message.info { background: #e0e7ff; color: #3730a3; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TicketRush</h1>
+  <p class="sub">Concurrency-safe seat booking. Only one user can hold a seat at a time.</p>
+
+  <section id="authBox">
+    <h2>Login</h2>
+    <input id="username" placeholder="Username" autocomplete="username">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="loginBtn">Login</button>
+    <button id="signupBtn" class="secondary">Sign up</button>
+  </section>
+
+  <section id="userBox" hidden>
+    <span id="whoami"></span>
+    <button id="logoutBtn" class="secondary">Logout</button>
+  </section>
+
+  <section>
+    <h2>Seats</h2>
+    <label>Show ID <input id="showId" type="number" value="1" min="1"></label>
+    <button id="loadBtn">Load seats</button>
+    <div class="legend">
+      <span class="free">Available</span>
+      <span class="locked">Locked by someone else</span>
+      <span class="mine">Locked by you</span>
+      <span class="booked">Booked</span>
+    </div>
+    <div id="grid" class="grid"></div>
+    <p class="hint">Click a green seat to lock it for 5 minutes. Click your orange seat to book it.</p>
+  </section>
+
+  <div id="message" role="status"></div>
+</main>
+
+<script>
+  const state = { token: null, username: null, role: null, seats: [], showId: null };
+  const $ = (id) => document.getElementById(id);
+
+  function showMessage(text, type) {
+    const box = $("message");
+    box.textContent = text;
+    box.className = type || "info";
+  }
+
+  function saveSession() {
+    try {
+      sessionStorage.setItem("ticketrush", JSON.stringify({
+        token: state.token, username: state.username, role: state.role
+      }));
+    } catch (e) { /* storage not available, ignore */ }
+  }
+
+  function restoreSession() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("ticketrush"));
+      if (saved && saved.token) {
+        state.token = saved.token;
+        state.username = saved.username;
+        state.role = saved.role;
+      }
+    } catch (e) { /* ignore broken data */ }
+  }
+
+  function updateAuthUi() {
+    const loggedIn = !!state.token;
+    $("authBox").hidden = loggedIn;
+    $("userBox").hidden = !loggedIn;
+    $("whoami").textContent = loggedIn
+      ? "Logged in as " + state.username + " (" + state.role + ")  "
+      : "";
+  }
+
+  async function api(path, options) {
+    const opts = options || {};
+    const headers = { "Content-Type": "application/json" };
+    if (state.token) headers["Authorization"] = "Bearer " + state.token;
+    const response = await fetch(path, {
+      method: opts.method || "GET",
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    let data = null;
+    try { data = await response.json(); } catch (e) { /* empty body */ }
+    return { status: response.status, ok: response.ok, data: data };
+  }
+
+  function parseTime(value) {
+    if (!value) return null;
+    // Java sends up to 7 fraction digits, JavaScript is safest with 3
+    return new Date(value.replace(/(\.\d{3})\d+/, "$1"));
+  }
+
+  function isExpiredLock(seat) {
+    const until = parseTime(seat.lockedUntil);
+    return seat.status === "LOCKED" && until !== null && until < new Date();
+  }
+
+  function seatView(seat) {
+    if (seat.status === "BOOKED") return { css: "BOOKED", label: "Booked" };
+    if (seat.status === "LOCKED" && !isExpiredLock(seat)) {
+      if (seat.lockedBy === state.username) return { css: "MINE", label: "Yours" };
+      return { css: "LOCKED", label: "Locked" };
+    }
+    return { css: "AVAILABLE", label: "Free" };
+  }
+
+  function renderSeats() {
+    const grid = $("grid");
+    grid.textContent = "";
+    state.seats.forEach(function (seat) {
+      const view = seatView(seat);
+      const button = document.createElement("button");
+      button.className = "seat " + view.css;
+      button.textContent = seat.seatNumber;
+      const small = document.createElement("small");
+      small.textContent = view.label;
+      button.appendChild(small);
+      button.addEventListener("click", function () { onSeatClick(seat, view.css); });
+      grid.appendChild(button);
+    });
+  }
+
+  async function loadSeats(quiet) {
+    const showId = $("showId").value;
+    if (!showId) { showMessage("Enter a show ID first.", "err"); return; }
+    const result = await api("/api/shows/" + showId + "/seats");
+    if (!result.ok) {
+      if (!quiet) showMessage("Could not load seats for show " + showId + ".", "err");
+      return;
+    }
+    state.showId = showId;
+    state.seats = result.data;
+    renderSeats();
+    if (!quiet) showMessage("Loaded " + state.seats.length + " seats for show " + showId + ".", "info");
+  }
+
+  function onSeatClick(seat, css) {
+    if (!state.token) { showMessage("Please login first.", "err"); return; }
+    if (css === "AVAILABLE") lockSeat(seat);
+    else if (css === "MINE") bookSeat(seat);
+    else if (css === "LOCKED") showMessage("Seat " + seat.seatNumber + " is locked by another user.", "err");
+    else showMessage("Seat " + seat.seatNumber + " is already booked.", "err");
+  }
+
+  async function lockSeat(seat) {
+    const result = await api("/api/seats/" + seat.id + "/lock", { method: "POST" });
+    if (result.ok) {
+      showMessage("Seat " + seat.seatNumber + " locked for 5 minutes. Click it again to book.", "ok");
+    } else if (result.status === 409) {
+      showMessage("Seat " + seat.seatNumber + " is not available. Another user got it first.", "err");
+    } else if (result.status === 401) {
+      showMessage("Session expired. Please login again.", "err");
+      logout();
+    } else {
+      showMessage("Could not lock the seat (status " + result.status + ").", "err");
+    }
+    loadSeats(true);
+  }
+
+  async function bookSeat(seat) {
+    const result = await api("/api/bookings?seatId=" + seat.id, { method: "POST" });
+    if (result.ok) {
+      showMessage("Seat " + seat.seatNumber + " booked. Amount paid: " + result.data.amount, "ok");
+    } else if (result.status === 409) {
+      showMessage("Could not book seat " + seat.seatNumber + ". Your lock expired or the seat changed.", "err");
+    } else if (result.status === 401) {
+      showMessage("Session expired. Please login again.", "err");
+      logout();
+    } else {
+      showMessage("Could not book the seat (status " + result.status + ").", "err");
+    }
+    loadSeats(true);
+  }
+
+  async function authenticate(kind) {
+    const username = $("username").value.trim();
+    const password = $("password").value;
+    if (!username || !password) { showMessage("Enter username and password.", "err"); return; }
+    const result = await api("/api/auth/" + kind, { method: "POST", body: { username: username, password: password } });
+    if (result.ok) {
+      state.token = result.data.token;
+      state.username = result.data.username;
+      state.role = result.data.role;
+      saveSession();
+      updateAuthUi();
+      $("password").value = "";
+      showMessage("Welcome, " + state.username + ".", "ok");
+      renderSeats();
+    } else if (result.status === 401) {
+      showMessage("Invalid username or password.", "err");
+    } else if (result.status === 409) {
+      showMessage("That username already exists. Try logging in.", "err");
+    } else if (result.status === 400) {
+      showMessage("Username is required and password needs at least 6 characters.", "err");
+    } else {
+      showMessage("Something went wrong (status " + result.status + ").", "err");
+    }
+  }
+
+  function logout() {
+    state.token = null;
+    state.username = null;
+    state.role = null;
+    try { sessionStorage.removeItem("ticketrush"); } catch (e) { /* ignore */ }
+    updateAuthUi();
+    renderSeats();
+  }
+
+  $("loginBtn").addEventListener("click", function () { authenticate("login"); });
+  $("signupBtn").addEventListener("click", function () { authenticate("signup"); });
+  $("logoutBtn").addEventListener("click", function () { logout(); showMessage("Logged out.", "info"); });
+  $("loadBtn").addEventListener("click", function () { loadSeats(false); });
+
+  restoreSession();
+  updateAuthUi();
+  loadSeats(true);
+  setInterval(function () { if (state.showId) loadSeats(true); }, 4000);
+</script>
+</body>
+</html>

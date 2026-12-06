@@ -32,6 +32,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/", "/index.html", "/favicon.ico").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/movies/**", "/api/shows/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/movies/**", "/api/shows/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
