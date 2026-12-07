@@ -11,6 +11,7 @@ A backend REST API for booking movie tickets, built to solve one hard problem: w
 - Mock payment step that runs only after a lock is acquired
 - Scheduled job that releases expired seat locks every minute
 - Concurrency test with 100 simultaneous users on one seat
+- Simple web page (index.html) to try seat locking and booking in the browser
 
 ## Tech Stack
 
@@ -62,6 +63,7 @@ Status codes: `401` for a missing or invalid token, `403` when the role is not a
         ./mvnw spring-boot:run
 
 The server starts on `http://localhost:8080`. Tables are created automatically.
+Open `http://localhost:8080` in the browser to use the seat booking page.
 
 New users always get the `USER` role. To create an admin, update the role in the `users` table.
 
